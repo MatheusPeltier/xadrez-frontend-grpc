@@ -1,11 +1,11 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Subscription, exhaustMap, from, retry, timer } from 'rxjs';
+import { Subscription, exhaustMap, from, retry, throwError, timer } from 'rxjs';
 import { Color, Move, PieceType, squareName } from '../core/chess-engine';
 import { GameOver, GameService } from '../core/game.service';
 import { EstadoResponse } from '../gen/xadrez_pb';
 import { escreverCor, escreverPromocao, lerCor, lerEstadoPartida, lerPosicaoPecas } from './formato-estado';
 import { ESPERA_APOS_ERRO_MS, INTERVALO_POLLING_MS } from './grpc.config';
-import { mensagemDeErro, nomeDoCodigo } from './grpc-erros';
+import { mensagemDeErro, nomeDoCodigo, sessaoPerdida } from './grpc-erros';
 import { XadrezGrpcService } from './xadrez-grpc.service';
 
 export type FaseOnline = 'desconectado' | 'conectando' | 'aguardando' | 'jogando' | 'concluida';
@@ -38,6 +38,8 @@ export class PartidaOnlineService {
   /** Problema na consulta do estado (ex.: método ainda não implementado no servidor). */
   readonly avisoServidor = signal<string | null>(null);
   readonly enviando = signal(false);
+  /** O servidor não reconhece mais esta sessão (foi reiniciado): a tela de jogo volta para a entrada. */
+  readonly sessaoPerdida = signal(false);
   /** Já chegou alguma resposta de ObterEstadoDoJogo nesta sessão? Antes disso a fase é só um palpite. */
   readonly temEstado = signal(false);
 
@@ -71,6 +73,7 @@ export class PartidaOnlineService {
   async conectar(nome: string): Promise<boolean> {
     this.pararPolling();
     this.erro.set(null);
+    this.sessaoPerdida.set(false);
     this.fase.set('conectando');
     const salvo = this.sessaoSalva();
     try {
@@ -112,6 +115,14 @@ export class PartidaOnlineService {
     this.game.leaveOnline();
   }
 
+  /** O servidor foi reiniciado (partida ou jogador desconhecidos): esquece a sessão e avisa a tela de jogo. */
+  private perderSessao(): void {
+    this.sair();
+    this.esquecerSessao();
+    this.erro.set('O servidor foi reiniciado e esta partida acabou. Entre de novo para começar outra.');
+    this.sessaoPerdida.set(true);
+  }
+
   /** EnviarJogada. O tabuleiro não muda aqui: muda quando o servidor devolver a nova posição. */
   private async enviar(m: Move, promo?: PieceType): Promise<void> {
     const s = this.sessao();
@@ -131,6 +142,7 @@ export class PartidaOnlineService {
         this.game.addLog(`EnviarJogada(${origem}→${destino}) ✗ ${motivo}`);
       }
     } catch (e) {
+      if (sessaoPerdida(e)) { this.perderSessao(); return; }
       this.lanceRecusado.set(mensagemDeErro(e));
       this.game.addLog(`EnviarJogada(${origem}→${destino}) ✗ ${nomeDoCodigo(e)}: ${mensagemDeErro(e)}`);
     } finally {
@@ -146,8 +158,15 @@ export class PartidaOnlineService {
       // exhaustMap: enquanto uma consulta não volta, não dispara outra por cima
       exhaustMap(() => from(this.consultarEstado())),
       // erro (ex.: UNIMPLEMENTED, servidor fora do ar): avisa, espera e tenta de novo
-      retry({ delay: e => { this.registrarErroDeConsulta(e); return timer(ESPERA_APOS_ERRO_MS); } }),
-    ).subscribe();
+      // partida/jogador desconhecidos (servidor reiniciado): tentar de novo não adianta, então encerra
+      retry({
+        delay: e => {
+          if (sessaoPerdida(e)) { this.perderSessao(); return throwError(() => e); }
+          this.registrarErroDeConsulta(e);
+          return timer(ESPERA_APOS_ERRO_MS);
+        },
+      }),
+    ).subscribe({ error: () => { /* já tratado em perderSessao */ } });
   }
 
   private pararPolling(): void {

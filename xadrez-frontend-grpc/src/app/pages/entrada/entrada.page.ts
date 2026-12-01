@@ -31,6 +31,7 @@ export class EntradaPage {
 
   constructor() {
     this.online.passouPelaEntrada = true;
+    this.online.sessaoPerdida.set(false);   // já voltou para a entrada: o aviso (erro) continua na tela
   }
 
   protected async conectar(): Promise<void> {

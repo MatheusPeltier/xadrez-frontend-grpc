@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AI_LEVELS, AiLevel } from '../../core/chess-ai';
 import { GameService } from '../../core/game.service';
@@ -50,6 +50,8 @@ export class JogoPage {
   });
 
   constructor() {
+    // servidor reiniciado durante a partida: volta para a tela de entrada, onde o aviso aparece
+    effect(() => { if (this.online.sessaoPerdida()) void this.router.navigateByUrl('/'); });
     // F5 na tela de jogo: o estado em memória some, mas a aba ainda guarda o id do jogador.
     if (!this.isOnline() && !this.online.passouPelaEntrada && this.online.sessaoSalva()) void this.reconectar();
   }

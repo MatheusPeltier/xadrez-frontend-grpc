@@ -39,6 +39,16 @@ O navegador não consegue chamar o servidor Java direto, por isso o Envoy fica n
 portas 4200, 8080 e 50040 no firewall. O front já aponta para `http://<mesmo IP>:8080`; se o Envoy estiver em outra
 máquina, troque em "Endereço do servidor" na tela de entrada.
 
+### Endereço do servidor (desenvolvimento × hospedagem)
+
+O front escolhe o endereço do Envoy pela **porta da página**: nas portas 4200 e 4300 (servidor de desenvolvimento) usa
+`http://<mesmo host>:8080`; em qualquer outra porta (contêiner ou hospedagem, onde o Envoy serve a página e o gRPC-Web no
+mesmo endereço) usa a própria origem da página. O endereço digitado em "Endereço do servidor" só vale para a página em
+que foi digitado. Se o servidor for reiniciado no meio da partida, o front descarta a sessão e volta à tela de entrada.
+
+A imagem Docker que roda tudo junto (Java + Envoy + este front) e a hospedagem no Render estão no repositório
+`xadrez-multijogador-deploy` (veja o `COMO-TESTAR.md` do projeto).
+
 ### B. Com o servidor de teste (para desenvolver o front sem o Java)
 
 ```bash
@@ -148,8 +158,8 @@ npm test -- --watch=false   # formato do estado e motor de xadrez
 
 ## Problemas comuns
 
-- **"Não deu para falar com o servidor"**: o Envoy (ou o servidor de teste) não está na porta 8080, ou o endereço
-  está errado.
+- **"Não deu para falar com o servidor"**: o Envoy (ou o servidor de teste) não está na porta 8080 (na hospedagem, o serviço
+  pode estar acordando: espere 1 minuto), ou o endereço está errado.
 - **"Servidor fora do ar"**: o Envoy respondeu, mas não alcançou o Java na porta 50040.
 - **"Jogo está cheio"**: o servidor guarda uma única partida em memória. Para outra, reinicie o servidor.
 - **Erro de módulo opcional no `npm install`** (rollup, esbuild ou buf): apague `node_modules` e

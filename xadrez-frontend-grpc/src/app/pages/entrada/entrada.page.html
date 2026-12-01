@@ -28,8 +28,8 @@
                  [value]="url()" (input)="url.set(texto($event))">
         </label>
         <small>
-          O navegador fala gRPC-Web com o Envoy (porta {{ portaEnvoy }}), que repassa ao servidor Java (porta 50040).
-          Em duas máquinas, use o IP de quem roda o Envoy.
+          O navegador fala gRPC-Web com o Envoy, que repassa ao servidor Java (porta 50040). Em desenvolvimento, o Envoy fica
+          na porta {{ portaEnvoy }} do computador que serve a página; na hospedagem, é o próprio endereço da página.
         </small>
       </details>
 

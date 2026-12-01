@@ -8,7 +8,7 @@ export function mensagemDeErro(e: unknown): string {
   const err = ConnectError.from(e);
   // o navegador nem chegou no servidor (Envoy parado, endereço errado, CORS bloqueado)
   if (/failed to fetch|networkerror|load failed|fetch failed/i.test(err.rawMessage)) {
-    return 'Não deu para falar com o servidor. Confira se o Envoy está no ar (porta 8080) e o endereço.';
+    return 'Não deu para falar com o servidor. Confira a internet e o endereço do servidor. Se a hospedagem estava parada, ela pode estar acordando: tente de novo em 1 minuto.';
   }
   switch (err.code) {
     case Code.InvalidArgument:    return err.rawMessage;                           // ex.: nome inválido
@@ -17,9 +17,18 @@ export function mensagemDeErro(e: unknown): string {
     case Code.PermissionDenied:   return err.rawMessage || 'O servidor não reconheceu este jogador.';
     case Code.Unimplemented:      return 'O servidor ainda não tem esse método.';
     case Code.DeadlineExceeded:   return 'O servidor não respondeu a tempo.';
-    case Code.Unavailable:        return 'Servidor fora do ar (o Envoy respondeu, mas não alcançou o servidor Java).';
+    case Code.Unavailable:        return 'Servidor indisponível no momento (a conexão chegou, mas o servidor do jogo não respondeu). Se ele estava iniciando, tente de novo em 1 minuto.';
     default:                      return err.rawMessage || 'Erro inesperado ao falar com o servidor.';
   }
+}
+
+/**
+ * O servidor não reconhece mais a partida ou o jogador? Acontece quando ele foi reiniciado:
+ * o id guardado na aba ficou velho e nenhuma nova tentativa vai resolver.
+ */
+export function sessaoPerdida(e: unknown): boolean {
+  const { code } = ConnectError.from(e);
+  return code === Code.NotFound || code === Code.PermissionDenied;
 }
 
 /** Nome do status gRPC (ex.: "UNIMPLEMENTED"), para o painel de chamadas. */

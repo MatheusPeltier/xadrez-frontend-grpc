@@ -6,7 +6,9 @@ import {
   TIMEOUT_CONECTAR_MS, TIMEOUT_ESTADO_MS, TIMEOUT_JOGADA_MS, urlPadraoDoServidor,
 } from './grpc.config';
 
-const CHAVE_URL = 'xadrez.urlServidor';
+// Chave nova (v2): a antiga guardava só o endereço e fazia a página da hospedagem chamar um túnel já morto.
+const CHAVE_URL = 'xadrez.urlServidor.v2';
+const CHAVE_URL_ANTIGA = 'xadrez.urlServidor';
 
 /**
  * Cliente gRPC-Web do XadrezService: um método para cada procedimento remoto do xadrez.proto.
@@ -23,7 +25,7 @@ export class XadrezGrpcService {
     const limpa = url.trim().replace(/\/+$/, '') || urlPadraoDoServidor();
     this.url.set(limpa);
     this.client = criarCliente(limpa);
-    try { localStorage.setItem(CHAVE_URL, limpa); } catch { /* armazenamento indisponível: segue sem lembrar */ }
+    try { localStorage.setItem(CHAVE_URL, JSON.stringify({ pagina: origemDaPagina(), url: limpa })); } catch { /* armazenamento indisponível: segue sem lembrar */ }
   }
 
   /** ConectarJogador: `idJogador` vazio na 1ª vez; com o id salvo, o servidor trata como reconexão. */
@@ -49,6 +51,20 @@ function criarCliente(baseUrl: string): Client<typeof XadrezService> {
   return createClient(XadrezService, createGrpcWebTransport({ baseUrl }));
 }
 
+function origemDaPagina(): string {
+  return typeof location !== 'undefined' ? location.origin : '';
+}
+
+/**
+ * Endereço guardado pelo jogador neste navegador. Só vale se foi guardado a partir da MESMA página
+ * (mesma origem): um endereço digitado em outro lugar, como um túnel que já caiu, é descartado.
+ */
 function lerUrlSalva(): string | null {
-  try { return localStorage.getItem(CHAVE_URL); } catch { return null; }
+  try {
+    localStorage.removeItem(CHAVE_URL_ANTIGA);
+    const bruto = localStorage.getItem(CHAVE_URL);
+    if (!bruto) return null;
+    const salvo = JSON.parse(bruto) as { pagina?: string; url?: string };
+    return salvo.pagina === origemDaPagina() && salvo.url ? salvo.url : null;
+  } catch { return null; }
 }
